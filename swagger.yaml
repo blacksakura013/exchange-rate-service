@@ -1,0 +1,103 @@
+openapi: 3.0.3
+info:
+  title: Exchange Rate Service API
+  description: |
+    API สำหรับดึงอัตราแลกเปลี่ยนเฉลี่ยรายวันจากธนาคารแห่งประเทศไทย (BOT)
+    - Update ข้อมูลทุก 1 นาที (background job)
+    - แยกข้อมูลเป็น Current และ History (ย้อนหลัง 30 วัน)
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:3000/api
+    description: Local server
+
+tags:
+  - name: Exchange Rate
+    description: Exchange rate endpoints
+
+paths:
+  /exchange-rate/latest:
+    get:
+      tags:
+        - Exchange Rate
+      summary: Get latest exchange rate
+      description: ดึงข้อมูลอัตราแลกเปลี่ยนล่าสุด (snapshot ปัจจุบัน)
+      responses:
+        "200":
+          description: Latest exchange rate
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyAvgRate"
+        "500":
+          description: Internal server error
+
+  /exchange-rate/history:
+    get:
+      tags:
+        - Exchange Rate
+      summary: Get exchange rate history
+      description: |
+        ดึงประวัติอัตราแลกเปลี่ยนย้อนหลัง (เก็บสูงสุด 30 วัน)
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            example: 100
+          description: จำนวน record ที่ต้องการ (default = 100)
+      responses:
+        "200":
+          description: Exchange rate history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DailyAvgRateLog"
+        "500":
+          description: Internal server error
+
+components:
+  schemas:
+    DailyAvgRate:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: 65b8f9b2c1234567890abcd
+        data:
+          type: object
+          description: Raw response data from BOT API
+          example:
+            result:
+              data:
+                data_detail:
+                  - currency_id: USD
+                    buying_sight: "35.12"
+                    selling: "35.45"
+        updatedAt:
+          type: string
+          format: date-time
+          example: 2026-02-02T10:15:00Z
+
+    DailyAvgRateLog:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: 65b8fa01c1234567890dcba
+        data:
+          type: object
+          description: Raw response data from BOT API
+          example:
+            result:
+              data:
+                data_detail:
+                  - currency_id: EUR
+                    buying_sight: "38.21"
+                    selling: "38.90"
+        createdAt:
+          type: string
+          format: date-time
+          example: 2026-02-02T10:15:00Z
