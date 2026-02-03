@@ -64,7 +64,7 @@ function getYesterdayTH() {
 async function updateExchangeRate() {
   try {
     const yesterday = getYesterdayTH();
-    const dateStr = formatDate(yesterday); // ✅ BOT ต้องการแบบนี้
+    const dateStr = formatDate(yesterday);
 
     const res = await axios.get(BOT_URL, {
       params: {
@@ -75,32 +75,44 @@ async function updateExchangeRate() {
         Authorization: process.env.BOT_CLIENT_ID,
         Accept: "application/json",
       },
+      timeout: 10000,
     });
 
-    const data = res.data;
+    const detail = res.data?.result?.data?.data_detail;
+ 
+    if (!detail) {
+      console.warn("⚠️ No exchange rate data for", dateStr);
+      return;
+    }
 
-    // update current
+    const midRate = Number(detail.mid_rate);
+    if (!Number.isFinite(midRate) || midRate <= 0) return;
+
     await DailyRate.findOneAndUpdate(
       {},
-      { data, updatedAt: new Date() },
+      { data: res.data, updatedAt: new Date() },
       { upsert: true }
     );
 
-    // insert history (TTL 30 วัน)
-    await DailyRateLog.create({ data });
+    await DailyRateLog.findOneAndUpdate(
+      { rateDate: dateStr },
+      { data: res.data, rateDate: dateStr },
+      { upsert: true }
+    );
 
     console.log("✅ Exchange rate updated for", dateStr);
   } catch (err) {
-    console.error("❌ Exchange rate update failed:", err.message);
+    if (err.response) {
+      console.error("❌ BOT API error:", err.response.status, err.response.data);
+    } else {
+      console.error("❌ Exchange rate update failed:", err.message);
+    }
   }
 }
+
 
 // ▶️ run ครั้งแรกตอน start
 updateExchangeRate();
 
 // ⏰ run ทุกวันตี 5 (เวลาไทย)
-cron.schedule(
-  "0 5 * * *",
-  updateExchangeRate,
-  { timezone: "Asia/Bangkok" }
-);
+cron.schedule("0 5 * * *", updateExchangeRate, { timezone: "Asia/Bangkok" });
